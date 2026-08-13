@@ -36,7 +36,7 @@ pub const Line = struct {
         /// `[` or `{` is the first non-ASCII-space character on the line.
         ///
         /// `tag` points to the `[` or `{`.
-        @"inline", // TODO: Rename?
+        inline_item,
     };
 };
 
@@ -59,6 +59,7 @@ pub const Parser = struct {
             string_item,
             list_item_start,
             list_item,
+            inline_item,
         };
 
         const line_source = p.source[p.idx..];
@@ -95,6 +96,10 @@ pub const Parser = struct {
                 '-' => {
                     i += 1;
                     continue :state .list_item_start;
+                },
+                '[', '{' => {
+                    i += 1;
+                    continue :state .inline_item;
                 },
                 else => |c| {
                     std.debug.print("TODO: character {c}\n", .{c});
@@ -202,6 +207,25 @@ pub const Parser = struct {
                 else => {
                     i += 1;
                     continue :state .list_item;
+                },
+            },
+            .inline_item => switch (line_source[i]) {
+                '\r', '\n' => {
+                    const linebreak_len = lineBreakLen(line_source[i..]);
+                    const line_len = i + linebreak_len;
+
+                    p.idx += line_len;
+                    return .{
+                        .type = .inline_item,
+                        .data = line_source[0..line_len],
+                        .indent = indent,
+                        .tag_idx = indent,
+                        .linebreak_idx = i,
+                    };
+                },
+                else => {
+                    i += 1;
+                    continue :state .inline_item;
                 },
             },
         }
