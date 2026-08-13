@@ -1,5 +1,6 @@
 const std = @import("std");
 const Io = std.Io;
+const Allocator = std.mem.Allocator;
 
 pub const Line = struct {
     type: Type,
@@ -40,18 +41,18 @@ pub const Line = struct {
     };
 };
 
-pub const Parser = struct {
+pub const LineParser = struct {
     source: []const u8,
     idx: usize,
 
-    pub fn init(source: []const u8) Parser {
+    pub fn init(source: []const u8) LineParser {
         return .{
             .source = source,
             .idx = 0,
         };
     }
 
-    pub fn parseLine(p: *Parser) !Line {
+    pub fn parseLine(p: *LineParser) !Line {
         const State = enum {
             start,
             comment,
@@ -230,10 +231,16 @@ pub const Parser = struct {
             },
         }
     }
+
+    pub fn peekLine(p: *LineParser) !Line {
+        const saved = p.*;
+        defer p.* = saved;
+        return p.parseLine();
+    }
 };
 
-test Parser {
-    var p: Parser = .init(
+test LineParser {
+    var p: LineParser = .init(
         // Blank line with indent and CRLF
         "  \r\n" ++
             // Comment with LF
@@ -313,3 +320,45 @@ fn lineBreakLen(source: []const u8) usize {
     if (std.mem.startsWith(u8, source, "\r")) return 1;
     unreachable; // This should never be called if the first character is not \r or \n
 }
+
+pub const Value = union(enum) {
+    string: []const u8,
+    list: List,
+    dictionary: Dictionary,
+
+    pub const List = std.ArrayList(Value);
+    pub const Dictionary = std.array_hash_map.String(Value);
+};
+
+pub fn parse(gpa: Allocator, arena: Allocator, source: []const u8) !Value {
+    var p: LineParser = .init(source);
+
+    var contexts: std.ArrayList(struct {
+        value: Value,
+        indent: usize,
+    }) = .initCapacity(gpa, 1);
+    defer contexts.deinit(gpa);
+
+    while (p.idx < p.source.len) {
+        const line = try p.parseLine();
+        switch (line.type) {
+            .blank, .comment => {},
+        }
+    }
+}
+
+pub const Parser = struct {
+    gpa: Allocator,
+    arena: Allocator,
+    line_parser: LineParser,
+
+    pub fn init(gpa: Allocator, arena: Allocator, line_parser: LineParser) Parser {
+        return .{
+            .gpa = gpa,
+            .arena = arena,
+            .line_parser = line_parser,
+        };
+    }
+
+    pub fn parseRoot(p: *Parser) !Value {}
+};
